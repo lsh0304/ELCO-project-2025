@@ -1,0 +1,215 @@
+//[2025 ELCO 전시회]
+
+#define TRIG 9
+#define ECHO 10
+
+#include <Wire.h>
+//#include <SoftwareSerial.h>
+#include "I2Cdev.h"
+#include "MPU6050_6Axis_MotionApps20.h"
+
+MPU6050 mpu;
+
+void zairo();
+void choumpa();
+unsigned long last = 0;
+const unsigned long interval = 100; 
+
+/*---Orientation/Motion Variables---*/
+float ypr[3];  
+Quaternion q;
+VectorFloat gravity;
+
+int STBY = 8;
+int A_PWM = 5;
+int B_PWM = 6;
+
+int A1_IN = 4;
+int A2_IN = 7;
+int B1_IN = 11;
+int B2_IN = 12;
+
+/*-Packet structure for InvenSense teapot demo-*/
+//uint8_t teapotPacket[14] = { '$', 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00, '\r', '\n' };
+
+void setup() {
+  // put your setup code here, to run once:
+  pinMode(STBY, OUTPUT);
+  pinMode(A_PWM, OUTPUT); pinMode(B_PWM, OUTPUT);
+  pinMode(A1_IN, OUTPUT); pinMode(A2_IN, OUTPUT);
+  pinMode(B1_IN, OUTPUT); pinMode(B2_IN, OUTPUT);
+
+  pinMode(TRIG,OUTPUT);
+  pinMode(ECHO,INPUT);
+  Wire.begin();
+
+  mpu.initialize();
+  mpu.dmpInitialize();
+  mpu.setDMPEnabled(true);
+
+  Serial.begin(9600);
+}
+
+float y, p, r;
+int lt=0, rt=0;
+bool trigger = false;
+
+void loop() {
+  unsigned long cur = millis();
+  if (cur - last >= interval) {
+    zairo();
+    choumpa();
+    last = cur;
+  }
+  
+}
+
+void zairo() {
+  if (trigger) return;
+
+  uint8_t fifoBuffer[64];
+  if (mpu.dmpGetCurrentFIFOPacket(fifoBuffer)) {
+    mpu.dmpGetQuaternion(&q, fifoBuffer);
+    mpu.dmpGetGravity(&gravity, &q);
+    mpu.dmpGetYawPitchRoll(ypr, &q, &gravity);
+  }
+  y = ypr[0] * 180 / M_PI;
+  p = ypr[1] * 180 / M_PI;
+  r  = ypr[2] * 180 / M_PI - 0.6;
+
+  if(r>10){
+    Serial.print("r: ");
+    Serial.print(r);
+    Serial.println("앞으로 기울어짐. 후진");
+    move(0, 64);
+  } else if(r<-10){
+    Serial.print("r: ");
+    Serial.print(r);
+    Serial.println("뒤로 기울어짐. 전진");
+    move(1, 192);
+  }
+  if(p>10){
+    Serial.print("p: ");
+    Serial.print(p);
+    Serial.println("오른쪽으로 기울어짐. 왼쪽천천히 오른쪽 빠르게");
+    turn(0, 128-lt*1, 128+lt*1);
+    rt=0;
+    lt++;
+  } else if(p<-10){
+    Serial.print("p: ");
+    Serial.print(p);
+    Serial.println("왼쪽으로 기울어짐. 오른쪽천천히 왼쪽 빠르게");
+    turn(1, 128+rt*1, 128-rt*1);
+    lt=0;
+    rt++:
+  }
+  if (abs(r) <= 10 && abs(p) <= 10) {
+    Serial.println("기울기 없음. 전진 유지");
+    move(1, 128);
+  }
+
+  // Serial.print('#');
+  // Serial.print(y);
+  // Serial.print(',');
+  // Serial.print(p);
+  // Serial.print(',');
+  // Serial.print(r);
+  // Serial.println();
+
+}
+
+unsigned long trigST = 0;
+unsigned long lastT = 0;
+const unsigned long Interval = 100; // ms
+int trigStat = 0; 
+
+float distance = 0;
+void choumpa(){
+  unsigned long now = millis();
+  if (now - lastT >= Interval && trigStat == 0) {
+    trigST = now;
+    trigStat = 1;
+  }
+
+  if (trigStat == 1 && now - trigST >= 2) {
+    digitalWrite(TRIG, HIGH);
+    trigST = now;
+    trigStat = 2;
+  }
+
+  if (trigStat == 2 && now - trigST >= 2) {
+    digitalWrite(TRIG, LOW);
+
+    unsigned long duration = pulseIn(ECHO, HIGH);
+
+    distance = duration * 34000.0 / 2 / 1000000.0;
+
+    Serial.print("거리: ");
+    Serial.print(distance);
+    Serial.println(" cm");
+
+    if(distance<10){
+      Serial.print("정지: ");
+      Serial.print(distance);
+      Serial.println(" cm");
+      brake();
+      trigger = true;
+    } else if(distance<30){
+      Serial.print("감속: ");
+      Serial.print(distance);
+      Serial.println(" cm");
+      move(1, 64);
+      trigger = true;
+    }
+    else{
+      trigger = false;
+    }
+
+    trigStat = 0;
+    lastT = now;
+  }
+}
+
+void move(int dir, int v) {
+  // A : 좌측 바퀴 & B : 우측 바퀴
+  // dir == 1 전진 & dir == 0 후진
+  if(dir){
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v);
+    digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v);
+  }
+  else{
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, LOW); digitalWrite(A2_IN, HIGH);
+    analogWrite(A_PWM, 128);
+    digitalWrite(B1_IN, LOW); digitalWrite(B2_IN, HIGH);
+    analogWrite(B_PWM, 128);
+  }
+}
+
+void turn(int dir, int v1, int v2) {
+  // dir == 1 우회전 & dir == 0 좌회전
+  // v1 좌측 바퀴 속도 & v2 우측 바퀴 속도
+  if(dir){
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v1);
+    digitalWrite(B1_IN, LOW); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v2);
+  }
+  else{
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, LOW); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v1);
+    digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v2);
+  }
+}
+
+void brake() {
+  digitalWrite(STBY, HIGH);
+  digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, HIGH);
+  digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, HIGH);
+}
