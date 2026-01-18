@@ -1,0 +1,62 @@
+int STBY = 10;
+int A_PWM = 5;
+int B_PWM = 6;
+
+int A1_IN = 9;
+int A2_IN = 8;
+int B1_IN = 11;
+int B2_IN = 12;
+
+void setup() {
+  pinMode(STBY, OUTPUT);
+  pinMode(A_PWM, OUTPUT); pinMode(B_PWM, OUTPUT);
+  pinMode(A1_IN, OUTPUT); pinMode(A2_IN, OUTPUT);
+  pinMode(B1_IN, OUTPUT); pinMode(B2_IN, OUTPUT);
+}
+
+void loop() {
+}
+
+void move(int dir, int v) {
+  // A : 좌측 바퀴 & B : 우측 바퀴
+  // dir == 1 전진 & dir == 0 후진
+  if(dir){
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v);
+    digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v);
+  }
+  else{
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, LOW); digitalWrite(A2_IN, HIGH);
+    analogWrite(A_PWM, 128);
+    digitalWrite(B1_IN, LOW); digitalWrite(B2_IN, HIGH);
+    analogWrite(B_PWM, 128);
+  }
+}
+
+void turn(int dir, int v1, int v2) {
+  // dir == 1 우회전 & dir == 0 좌회전
+  // v1 좌측 바퀴 속도 & v2 우측 바퀴 속도
+  if(dir){
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v1);
+    digitalWrite(B1_IN, LOW); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v2);
+  }
+  else{
+    digitalWrite(STBY, HIGH);
+    digitalWrite(A1_IN, LOW); digitalWrite(A2_IN, LOW);
+    analogWrite(A_PWM, v1);
+    digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, LOW);
+    analogWrite(B_PWM, v2);
+  }
+}
+
+void brake() {
+  digitalWrite(STBY, HIGH);
+  digitalWrite(A1_IN, HIGH); digitalWrite(A2_IN, HIGH);
+  digitalWrite(B1_IN, HIGH); digitalWrite(B2_IN, HIGH);
+}
